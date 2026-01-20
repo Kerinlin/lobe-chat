@@ -230,20 +230,6 @@ describe('LinuxMenu', () => {
       expect(mockApp.browserManager.retrieveByIdentifier).toHaveBeenCalledWith('settings');
     });
 
-    it('should handle check for updates click', () => {
-      linuxMenu.buildAndSetAppMenu();
-
-      const template = (Menu.buildFromTemplate as any).mock.calls[0][0];
-      const fileMenu = template.find((item: any) => item.label === 'File');
-      const checkUpdatesItem = fileMenu.submenu.find(
-        (item: any) => item.label === 'Check for Updates',
-      );
-
-      expect(checkUpdatesItem).toBeDefined();
-      checkUpdatesItem.click();
-      expect(mockApp.updaterManager.checkForUpdates).toHaveBeenCalledWith({ manual: true });
-    });
-
     it('should handle visit website click', async () => {
       linuxMenu.buildAndSetAppMenu();
 

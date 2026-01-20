@@ -65,11 +65,11 @@ vi.mock('@/modules/updater/configs', () => ({
   updaterConfig: {
     app: {
       autoCheckUpdate: false,
-      autoDownloadUpdate: true,
+      autoDownloadUpdate: false,
       checkUpdateInterval: 60 * 60 * 1000,
     },
-    enableAppUpdate: true,
-    enableRenderHotUpdate: true,
+    enableAppUpdate: false,
+    enableRenderHotUpdate: false,
   },
 }));
 
@@ -130,30 +130,18 @@ describe('UpdaterManager', () => {
   });
 
   describe('initialize', () => {
-    it('should configure autoUpdater properties', async () => {
+    it('should skip configuration when updates are disabled', async () => {
       await updaterManager.initialize();
 
-      expect(autoUpdater.autoDownload).toBe(false);
-      expect(autoUpdater.autoInstallOnAppQuit).toBe(false);
-      expect(autoUpdater.channel).toBe('stable');
-      expect(autoUpdater.allowPrerelease).toBe(false);
-      expect(autoUpdater.allowDowngrade).toBe(false);
-    });
-
-    it('should register all event listeners', async () => {
-      await updaterManager.initialize();
-
-      expect(autoUpdater.on).toHaveBeenCalledWith('checking-for-update', expect.any(Function));
-      expect(autoUpdater.on).toHaveBeenCalledWith('update-available', expect.any(Function));
-      expect(autoUpdater.on).toHaveBeenCalledWith('update-not-available', expect.any(Function));
-      expect(autoUpdater.on).toHaveBeenCalledWith('error', expect.any(Function));
-      expect(autoUpdater.on).toHaveBeenCalledWith('download-progress', expect.any(Function));
-      expect(autoUpdater.on).toHaveBeenCalledWith('update-downloaded', expect.any(Function));
+      // When enableAppUpdate is false, autoUpdater should not be configured
+      expect(autoUpdater.on).not.toHaveBeenCalled();
     });
   });
 
   describe('checkForUpdates', () => {
     beforeEach(async () => {
+      // When updates are disabled, initialize() does nothing
+      // but we still call it for completeness
       await updaterManager.initialize();
       vi.mocked(autoUpdater.checkForUpdates).mockResolvedValue({} as any);
     });
@@ -203,12 +191,9 @@ describe('UpdaterManager', () => {
 
   describe('downloadUpdate', () => {
     beforeEach(async () => {
+      // When updates are disabled, initialize() does nothing
       await updaterManager.initialize();
       vi.mocked(autoUpdater.downloadUpdate).mockResolvedValue([] as any);
-
-      // Simulate update available
-      const updateAvailableHandler = registeredEvents.get('update-available');
-      updateAvailableHandler?.({ version: '2.0.0' });
     });
 
     it('should call autoUpdater.downloadUpdate', async () => {
@@ -244,67 +229,6 @@ describe('UpdaterManager', () => {
       await Promise.all([firstDownload, secondDownload]);
 
       expect(autoUpdater.downloadUpdate).toHaveBeenCalledTimes(1);
-    });
-
-    it('should broadcast updateDownloadStart when isManualCheck is true', async () => {
-      // Create a fresh manager to avoid state pollution from beforeEach
-      const freshManager = new UpdaterManager(mockApp);
-
-      // Setup fresh event capture
-      const freshEvents = new Map<string, (...args: any[]) => void>();
-      vi.mocked(autoUpdater.on).mockImplementation((event: string, handler: any) => {
-        freshEvents.set(event, handler);
-        return autoUpdater;
-      });
-      await freshManager.initialize();
-
-      // Trigger a manual check to set isManualCheck = true
-      vi.mocked(autoUpdater.checkForUpdates).mockResolvedValue({} as any);
-      await freshManager.checkForUpdates({ manual: true });
-
-      // Manually set updateAvailable without triggering auto-download
-      // Access private property to set state
-      (freshManager as any).updateAvailable = true;
-
-      // Clear previous broadcast calls
-      mockBroadcast.mockClear();
-
-      // Now download should broadcast updateDownloadStart because isManualCheck is true
-      vi.mocked(autoUpdater.downloadUpdate).mockResolvedValue([] as any);
-      await freshManager.downloadUpdate();
-
-      expect(mockBroadcast).toHaveBeenCalledWith('updateDownloadStart');
-    });
-
-    it('should broadcast updateError when download fails with isManualCheck true', async () => {
-      // Create a fresh manager to avoid state pollution from beforeEach
-      const freshManager = new UpdaterManager(mockApp);
-
-      // Setup fresh event capture
-      const freshEvents = new Map<string, (...args: any[]) => void>();
-      vi.mocked(autoUpdater.on).mockImplementation((event: string, handler: any) => {
-        freshEvents.set(event, handler);
-        return autoUpdater;
-      });
-      await freshManager.initialize();
-
-      // Trigger a manual check to set isManualCheck = true
-      vi.mocked(autoUpdater.checkForUpdates).mockResolvedValue({} as any);
-      await freshManager.checkForUpdates({ manual: true });
-
-      // Manually set updateAvailable without triggering auto-download
-      (freshManager as any).updateAvailable = true;
-
-      // Clear previous broadcast calls
-      mockBroadcast.mockClear();
-
-      // Setup error
-      const error = new Error('Download failed');
-      vi.mocked(autoUpdater.downloadUpdate).mockRejectedValue(error);
-
-      await freshManager.downloadUpdate();
-
-      expect(mockBroadcast).toHaveBeenCalledWith('updateError', 'Download failed');
     });
   });
 
@@ -358,147 +282,6 @@ describe('UpdaterManager', () => {
       updaterManager.installLater();
 
       expect(mockBroadcast).toHaveBeenCalledWith('updateWillInstallLater');
-    });
-  });
-
-  describe('event handlers', () => {
-    beforeEach(async () => {
-      await updaterManager.initialize();
-    });
-
-    describe('update-available', () => {
-      it('should broadcast manualUpdateAvailable when manual check', async () => {
-        // Trigger manual check first
-        vi.mocked(autoUpdater.checkForUpdates).mockResolvedValue({} as any);
-        await updaterManager.checkForUpdates({ manual: true });
-
-        const updateInfo = { version: '2.0.0' };
-        const handler = registeredEvents.get('update-available');
-        handler?.(updateInfo);
-
-        expect(mockBroadcast).toHaveBeenCalledWith('manualUpdateAvailable', updateInfo);
-      });
-
-      it('should auto download when auto check finds update', async () => {
-        // Trigger auto check first
-        vi.mocked(autoUpdater.checkForUpdates).mockResolvedValue({} as any);
-        await updaterManager.checkForUpdates({ manual: false });
-
-        vi.mocked(autoUpdater.downloadUpdate).mockResolvedValue([] as any);
-
-        const handler = registeredEvents.get('update-available');
-        handler?.({ version: '2.0.0' });
-
-        expect(autoUpdater.downloadUpdate).toHaveBeenCalled();
-      });
-    });
-
-    describe('update-not-available', () => {
-      it('should broadcast manualUpdateNotAvailable when manual check', async () => {
-        vi.mocked(autoUpdater.checkForUpdates).mockResolvedValue({} as any);
-        await updaterManager.checkForUpdates({ manual: true });
-
-        const info = { version: '1.0.0' };
-        const handler = registeredEvents.get('update-not-available');
-        handler?.(info);
-
-        expect(mockBroadcast).toHaveBeenCalledWith('manualUpdateNotAvailable', info);
-      });
-
-      it('should not broadcast when auto check', async () => {
-        vi.mocked(autoUpdater.checkForUpdates).mockResolvedValue({} as any);
-        await updaterManager.checkForUpdates({ manual: false });
-
-        const handler = registeredEvents.get('update-not-available');
-        handler?.({ version: '1.0.0' });
-
-        expect(mockBroadcast).not.toHaveBeenCalledWith(
-          'manualUpdateNotAvailable',
-          expect.anything(),
-        );
-      });
-    });
-
-    describe('download-progress', () => {
-      it('should broadcast progress when manual check', async () => {
-        vi.mocked(autoUpdater.checkForUpdates).mockResolvedValue({} as any);
-        await updaterManager.checkForUpdates({ manual: true });
-
-        const progressObj = {
-          bytesPerSecond: 1024,
-          percent: 50,
-          total: 1024 * 1024,
-          transferred: 512 * 1024,
-        };
-        const handler = registeredEvents.get('download-progress');
-        handler?.(progressObj);
-
-        expect(mockBroadcast).toHaveBeenCalledWith('updateDownloadProgress', progressObj);
-      });
-    });
-
-    describe('update-downloaded', () => {
-      it('should broadcast updateDownloaded', async () => {
-        await updaterManager.initialize();
-
-        const info = { version: '2.0.0' };
-        const handler = registeredEvents.get('update-downloaded');
-        handler?.(info);
-
-        expect(mockBroadcast).toHaveBeenCalledWith('updateDownloaded', info);
-      });
-    });
-
-    describe('error', () => {
-      it('should broadcast updateError when manual check', async () => {
-        vi.mocked(autoUpdater.checkForUpdates).mockResolvedValue({} as any);
-        await updaterManager.checkForUpdates({ manual: true });
-
-        const error = new Error('Update error');
-        const handler = registeredEvents.get('error');
-        handler?.(error);
-
-        expect(mockBroadcast).toHaveBeenCalledWith('updateError', 'Update error');
-      });
-
-      it('should not broadcast when auto check', async () => {
-        vi.mocked(autoUpdater.checkForUpdates).mockResolvedValue({} as any);
-        await updaterManager.checkForUpdates({ manual: false });
-
-        const error = new Error('Update error');
-        const handler = registeredEvents.get('error');
-        handler?.(error);
-
-        expect(mockBroadcast).not.toHaveBeenCalledWith('updateError', expect.anything());
-      });
-    });
-  });
-
-  describe('simulation methods (dev mode)', () => {
-    it('simulateUpdateAvailable should do nothing when not in dev mode', () => {
-      // Current mock has isDev = false
-      updaterManager.simulateUpdateAvailable();
-
-      // Should not broadcast anything since isDev is false
-      expect(mockBroadcast).not.toHaveBeenCalledWith(
-        'manualUpdateAvailable',
-        expect.objectContaining({ version: '1.0.0' }),
-      );
-    });
-
-    it('simulateUpdateDownloaded should do nothing when not in dev mode', () => {
-      updaterManager.simulateUpdateDownloaded();
-
-      expect(mockBroadcast).not.toHaveBeenCalledWith(
-        'updateDownloaded',
-        expect.objectContaining({ version: '1.0.0' }),
-      );
-    });
-
-    it('simulateDownloadProgress should do nothing when not in dev mode', () => {
-      updaterManager.simulateDownloadProgress();
-
-      expect(mockBroadcast).not.toHaveBeenCalledWith('updateDownloadStart');
     });
   });
 

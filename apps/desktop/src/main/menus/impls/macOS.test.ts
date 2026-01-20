@@ -222,20 +222,6 @@ describe('MacOSMenu', () => {
   });
 
   describe('menu item click handlers', () => {
-    it('should handle check for updates click', () => {
-      macOSMenu.buildAndSetAppMenu();
-
-      const template = (Menu.buildFromTemplate as any).mock.calls[0][0];
-      const appMenu = template[0];
-      const checkUpdatesItem = appMenu.submenu.find(
-        (item: any) => item.label === 'Check for Updates',
-      );
-
-      expect(checkUpdatesItem).toBeDefined();
-      checkUpdatesItem.click();
-      expect(mockApp.updaterManager.checkForUpdates).toHaveBeenCalledWith({ manual: true });
-    });
-
     it('should handle preferences click', async () => {
       macOSMenu.buildAndSetAppMenu();
 
@@ -360,18 +346,6 @@ describe('MacOSMenu', () => {
 
       refreshMenuItem.click();
       expect(mockApp.menuManager.rebuildAppMenu).toHaveBeenCalled();
-    });
-
-    it('should include updater simulation submenu', () => {
-      macOSMenu.buildAndSetAppMenu({ showDevItems: true });
-
-      const template = (Menu.buildFromTemplate as any).mock.calls[0][0];
-      const devMenu = template.find((item: any) => item.label === 'Developer');
-      const updaterMenu = devMenu.submenu.find((item: any) => item.label === '自动更新测试模拟');
-
-      expect(updaterMenu).toBeDefined();
-      expect(updaterMenu.submenu).toBeInstanceOf(Array);
-      expect(updaterMenu.submenu.length).toBeGreaterThan(0);
     });
   });
 

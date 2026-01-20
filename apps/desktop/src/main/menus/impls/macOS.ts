@@ -72,12 +72,6 @@ export class MacOSMenu extends BaseMenuPlatform implements IMenuPlatform {
             label: t('macOS.about', { appName }),
             role: 'about',
           },
-          {
-            click: () => {
-              this.app.updaterManager.checkForUpdates({ manual: true });
-            },
-            label: t('common.checkUpdates'),
-          },
           { type: 'separator' },
           {
             accelerator: 'Command+,',
